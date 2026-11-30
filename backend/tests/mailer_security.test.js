@@ -98,7 +98,7 @@ describe('Template Rendering & Privacy Rules', () => {
     assert.ok(rendered.text.length > 50, 'Plaintext alternative must be populated');
   });
 
-  test('staff_welcome contains NO plaintext passwords', () => {
+  test('staff_welcome contains NO plaintext passwords when none supplied', () => {
     const rendered = render('staff_welcome', {
       full_name: 'Florence Nightingale',
       staff_code: 'RN-8801',
@@ -108,6 +108,22 @@ describe('Template Rendering & Privacy Rules', () => {
     assert.equal(/temporary[-_\s]password/i.test(rendered.html), false, 'No temporary password wording');
     assert.equal(/DivineFingers2026!/.test(rendered.html), false, 'No default credentials');
     assert.equal(rendered.html.includes('Florence Nightingale'), true);
+  });
+
+  test('staff_application_hired includes congratulations and default password', () => {
+    const rendered = render('staff_application_hired', {
+      first_name: 'Florence',
+      role_applied: 'Registered Nurse',
+      onboarding_url: 'https://www.divinefingershealthcare.ca/portal.html',
+      email: 'florence@example.com',
+      default_password: 'DivineFingers2026!'
+    });
+
+    assert.ok(rendered.subject.includes('Congratulations'), 'Subject must contain congratulations');
+    assert.ok(rendered.html.includes('DivineFingers2026!'), 'HTML must include default password');
+    assert.ok(rendered.html.includes('florence@example.com'), 'HTML must include login email');
+    assert.ok(rendered.html.includes('https://www.divinefingershealthcare.ca/portal.html'), 'HTML must include portal link');
+    assert.ok(rendered.text.includes('DivineFingers2026!'), 'Plaintext fallback must include default password');
   });
 
   test('All registered email templates render properly with clean plaintext fallback', () => {

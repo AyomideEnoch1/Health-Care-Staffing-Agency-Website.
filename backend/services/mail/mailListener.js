@@ -191,14 +191,38 @@ function initMailListener() {
             }
           });
         } else if (evt.stage === 'hired') {
+          const defaultPassword = evt.default_password || 'DivineFingers2026!';
+          const portalUrl = `${BASE_APP_URL}/portal.html`;
           await mailService.send('staff_application_hired', {
             to: app.email,
             recipientType: 'candidate',
-            idempotencyKey: `mail:app_hired:${evt.id}`,
+            idempotencyKey: `mail:app_hired:${evt.id}:${Date.now()}`,
             data: {
               first_name: firstName,
+              full_name: app.full_name || firstName,
               role_applied: roleApplied,
-              onboarding_url: `${BASE_APP_URL}/staff-portal.html`
+              onboarding_url: portalUrl,
+              email: app.email,
+              default_password: defaultPassword
+            }
+          }).catch(async (mailErr) => {
+            console.warn('[MailListener] mailService.send for staff_application_hired failed, dispatching fallback via enqueueMail:', mailErr.message);
+            try {
+              const { enqueueMail } = require('../../utils/mailOutbox');
+              await enqueueMail({
+                type: 'staff_application_hired',
+                to: app.email,
+                vars: {
+                  first_name: firstName,
+                  full_name: app.full_name || firstName,
+                  role_applied: roleApplied,
+                  onboarding_url: portalUrl,
+                  email: app.email,
+                  default_password: defaultPassword
+                }
+              });
+            } catch (fallbackErr) {
+              console.error('[MailListener] Fallback enqueueMail failed:', fallbackErr.message);
             }
           });
         }

@@ -189,6 +189,17 @@ const templates = {
     const name = escapeHtml(sanitizeHeader(vars.full_name || 'Clinician'));
     const code = escapeHtml(sanitizeHeader(vars.staff_code || 'STAFF'));
     const activationUrl = sanitizeHeader(vars.activation_url || `${APP_URL()}/portal.html`);
+    const defaultPassword = vars.default_password ? escapeHtml(sanitizeHeader(vars.default_password)) : null;
+    const email = vars.email ? escapeHtml(sanitizeHeader(vars.email)) : null;
+
+    const credentialsBox = defaultPassword ? `
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 20px; margin: 20px 0; text-align: left;">
+        <h4 style="margin: 0 0 8px; color: #0f172a; font-size: 14px;">Your Staff Portal Sign-In Details:</h4>
+        ${email ? `<p style="margin: 4px 0; color: #334155; font-size: 14px;"><strong>Username / Email:</strong> ${email}</p>` : ''}
+        <p style="margin: 4px 0; color: #334155; font-size: 14px;"><strong>Default Password:</strong> <code style="background: #e2e8f0; color: #0f172a; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 15px;">${defaultPassword}</code></p>
+        <p style="margin: 8px 0 0; color: #64748b; font-size: 12px;"><em>Please change your password after logging in for account security.</em></p>
+      </div>` : `
+      <p>In accordance with healthcare security standards, account credentials and passwords are never transmitted via plain email. Please click below to activate your account and establish your secure credentials:</p>`;
 
     return {
       subject: `Account Approved: Welcome to Divine Fingers Healthcare (${code})`,
@@ -197,11 +208,42 @@ const templates = {
         `<h3 style="color: #0f172a; margin-top: 0;">Welcome to the Clinical Staffing Roster</h3>
          <p>Dear <strong>${name}</strong>,</p>
          <p>Your clinician profile has been approved and enrolled onto our active Ontario healthcare roster with Staff Code <strong>${code}</strong>.</p>
-         <p>In accordance with healthcare security standards, account credentials and passwords are never transmitted via plain email. Please click below to activate your account and establish your secure credentials:</p>
+         ${credentialsBox}
          <div style="text-align: center; margin: 24px 0;">
            <a href="${activationUrl}" style="background: #00a896; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-block;">Activate Staff Portal Account</a>
          </div>
          <p style="font-size: 0.85rem; color: #475569;">Once signed in, access your <strong>Credentials Vault</strong> to maintain your N95, CPR/BLS, and police background clearance records.</p>`
+      )
+    };
+  },
+
+  staff_application_hired: (vars) => {
+    const name = escapeHtml(sanitizeHeader(vars.first_name || vars.full_name || 'Clinician'));
+    const role = escapeHtml(sanitizeHeader(vars.role_applied || 'Clinical Staff'));
+    const portalUrl = sanitizeHeader(vars.onboarding_url || `${APP_URL()}/portal.html`);
+    const email = escapeHtml(sanitizeHeader(vars.email || ''));
+    const defaultPassword = escapeHtml(sanitizeHeader(vars.default_password || 'DivineFingers2026!'));
+
+    return {
+      subject: `🎉 Congratulations! You have been accepted to Divine Fingers Healthcare`,
+      html: wrapTemplate(
+        'Offer & Acceptance',
+        `<h3 style="color: #0f172a; margin-top: 0;">Welcome to the Clinical Team!</h3>
+         <p>Dear <strong>${name}</strong>,</p>
+         <p>We are delighted to congratulate and welcome you to <strong>Divine Fingers Healthcare</strong> as a <strong>${role}</strong>! Your clinical credentials have been accepted and you are now officially enrolled onto our active healthcare staffing roster.</p>
+         
+         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 18px 20px; margin: 20px 0; text-align: left;">
+           <h4 style="margin: 0 0 10px; color: #0f172a; font-size: 15px;">Your Staff Portal Sign-In Details:</h4>
+           <p style="margin: 5px 0; color: #334155; font-size: 14px;"><strong>Staff Portal:</strong> <a href="${portalUrl}" style="color: #00a896; text-decoration: underline;">${portalUrl}</a></p>
+           ${email ? `<p style="margin: 5px 0; color: #334155; font-size: 14px;"><strong>Username / Email:</strong> ${email}</p>` : ''}
+           <p style="margin: 5px 0; color: #334155; font-size: 14px;"><strong>Default Password:</strong> <code style="background: #e2e8f0; color: #0f172a; padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 15px;">${defaultPassword}</code></p>
+           <p style="margin: 10px 0 0; color: #64748b; font-size: 12px;"><em>For security purposes, you will be prompted to update your password upon your first sign-in.</em></p>
+         </div>
+
+         <div style="text-align: center; margin: 24px 0;">
+           <a href="${portalUrl}" style="background: #00a896; color: #ffffff; padding: 12px 28px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-block;">Log In to Staff Portal</a>
+         </div>
+         <p style="font-size: 0.85rem; color: #475569;">Once logged in, please review your schedule, update your shift availability, and access your <strong>Credentials Vault</strong> to maintain your compliance certifications.</p>`
       )
     };
   },

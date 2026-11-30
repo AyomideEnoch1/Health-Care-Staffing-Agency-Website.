@@ -522,12 +522,13 @@ router.patch('/applications/:id/stage', requirePermission('applications:manage')
           const app = appRows[0];
           const emailClean = (app.email || '').toLowerCase().trim();
           if (emailClean) {
+            const plainPassword = req.body.initial_password || 'DivineFingers2026!';
+            const salt = await bcrypt.genSalt(10);
+            const passwordHash = await bcrypt.hash(plainPassword, salt);
+
             // Check users table
             const [userRows] = await pool.query('SELECT id FROM users WHERE email = ?', [emailClean]);
             if (!userRows || userRows.length === 0) {
-              const plainPassword = 'DivineFingers2026!';
-              const salt = await bcrypt.genSalt(10);
-              const passwordHash = await bcrypt.hash(plainPassword, salt);
               await pool.query(
                 `INSERT INTO users (id, email, password_hash, full_name, role, phone, is_active, email_verified)
                  VALUES (?, ?, ?, ?, 'healthcare_worker', ?, 1, 1)`,
@@ -535,8 +536,8 @@ router.patch('/applications/:id/stage', requirePermission('applications:manage')
               );
             } else {
               await pool.query(
-                `UPDATE users SET is_active = 1, role = 'healthcare_worker' WHERE id = ?`,
-                [userRows[0].id]
+                `UPDATE users SET is_active = 1, role = 'healthcare_worker', password_hash = ? WHERE id = ?`,
+                [passwordHash, userRows[0].id]
               );
             }
 
@@ -577,7 +578,8 @@ router.patch('/applications/:id/stage', requirePermission('applications:manage')
        `Application ${id.slice(0,8)} moved to ${stage}`, 'info', req.ip]
     );
 
-    adminEvents.emit('status:changed', { entity: 'job_applications', id, stage });
+    const defaultHiredPassword = (stage === 'hired') ? (req.body.initial_password || 'DivineFingers2026!') : undefined;
+    adminEvents.emit('status:changed', { entity: 'job_applications', id, stage, default_password: defaultHiredPassword });
 
     res.json({ success: true, message: `Application stage updated to ${stage}.` });
   } catch (err) { next(err); }
@@ -1102,7 +1104,9 @@ router.post('/roster', requirePermission('roster:manage'), async (req, res, next
         vars: {
           full_name: name.trim(),
           staff_code: staffCode,
-          activation_url: activationUrl
+          activation_url: activationUrl,
+          email: emailClean,
+          default_password: plainPassword
         }
       });
     } catch (mailErr) {
