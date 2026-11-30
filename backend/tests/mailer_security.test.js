@@ -126,6 +126,22 @@ describe('Template Rendering & Privacy Rules', () => {
     assert.ok(rendered.text.includes('DivineFingers2026!'), 'Plaintext fallback must include default password');
   });
 
+  test('staff_welcome includes congratulations and default password when provided', () => {
+    const rendered = render('staff_welcome', {
+      full_name: 'Florence Nightingale',
+      staff_code: 'RN-8801',
+      activation_url: 'https://www.divinefingershealthcare.ca/portal.html',
+      email: 'florence@example.com',
+      default_password: 'DivineFingers2026!'
+    });
+
+    assert.ok(rendered.subject.includes('Congratulations'), 'Subject must contain congratulations');
+    assert.ok(rendered.html.includes('DivineFingers2026!'), 'HTML must include default password');
+    assert.ok(rendered.html.includes('florence@example.com'), 'HTML must include login email');
+    assert.ok(rendered.html.includes('https://www.divinefingershealthcare.ca/portal.html'), 'HTML must include portal link');
+    assert.ok(rendered.text.includes('DivineFingers2026!'), 'Plaintext fallback must include default password');
+  });
+
   test('All registered email templates render properly with clean plaintext fallback', () => {
     const { templates } = require('../utils/mailTemplates');
     assert.ok(templates.length >= 10, 'Must have at least 10 email templates registered');

@@ -538,6 +538,39 @@ const SEED_TEMPLATES = [
     `
   },
   {
+    template_key: 'staff_welcome',
+    name: 'Staff Roster Welcome & Credentials',
+    category: 'staff',
+    subject: '🎉 Congratulations! Welcome to Divine Fingers Healthcare ({{staff_code}})',
+    required_vars: ['full_name', 'staff_code'],
+    sample_vars: {
+      full_name: 'David Adeleke',
+      staff_code: 'DFH-8821',
+      activation_url: 'https://www.divinefingershealthcare.ca/portal.html',
+      email: 'david@example.com',
+      default_password: 'DivineFingers2026!'
+    },
+    body_html: `
+      <h2 style="color: #0A192F; margin-top: 0;">🎉 Congratulations on Joining the Clinical Team!</h2>
+      <p>Dear {{full_name}},</p>
+      <p>Congratulations! Your clinician profile has been approved and enrolled onto our active Ontario healthcare roster with Staff Code <strong>{{staff_code}}</strong>.</p>
+      
+      <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 18px 20px; margin: 20px 0; text-align: left;">
+        <h4 style="margin: 0 0 10px 0; color: #1E293B; font-size: 15px; font-weight: 700;">Your Staff Portal Sign-In Details:</h4>
+        <p style="margin: 5px 0; color: #475569; font-size: 14px;"><strong>Staff Portal:</strong> <a href="{{activation_url}}" style="color: #0284C7; text-decoration: underline;">{{activation_url}}</a></p>
+        <p style="margin: 5px 0; color: #475569; font-size: 14px;"><strong>Username / Email:</strong> {{email}}</p>
+        <p style="margin: 5px 0; color: #475569; font-size: 14px;"><strong>Default Password:</strong> <code style="background: #E2E8F0; color: #0F172A; padding: 3px 8px; border-radius: 4px; font-size: 15px; font-weight: 700;">{{default_password}}</code></p>
+        <p style="margin: 10px 0 0 0; color: #64748B; font-size: 12px;"><em>Please change your password after logging in for account security.</em></p>
+      </div>
+
+      <div style="text-align: center; margin: 24px 0;">
+        <a href="{{activation_url}}" style="background: #3CAF8A; color: #FFFFFF; padding: 12px 28px; border-radius: 6px; text-decoration: none; font-weight: 700; display: inline-block;">Activate Staff Portal Account</a>
+      </div>
+
+      <p style="font-size: 13px; color: #64748B; margin-top: 20px;">Once signed in, access your <strong>Credentials Vault</strong> to maintain your N95, CPR/BLS, and police background clearance records.</p>
+    `
+  },
+  {
     template_key: 'staff_interview_rescheduled',
     name: 'Staff Interview Rescheduled',
     category: 'staff',

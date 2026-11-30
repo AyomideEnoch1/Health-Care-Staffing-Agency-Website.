@@ -563,6 +563,29 @@ router.patch('/applications/:id/stage', requirePermission('applications:manage')
                 [rosterId, app.full_name, mappedRole, app.phone || null, emailClean, staffCode]
               );
             }
+
+            // Immediately enqueue congratulatory hired email with default password and staff portal link
+            try {
+              const reqOrigin = req.get('host') ? `${req.protocol || 'http'}://${req.get('host')}` : 'http://localhost:3000';
+              const appBaseUrl = (process.env.PUBLIC_BASE_URL || process.env.APP_BASE_URL || process.env.APP_URL || reqOrigin).replace(/\/$/, '');
+              const portalUrl = `${appBaseUrl}/portal.html`;
+              const firstName = app.full_name ? app.full_name.split(' ')[0] : 'Clinician';
+
+              await enqueueMail({
+                type: 'staff_application_hired',
+                to: emailClean,
+                vars: {
+                  first_name: firstName,
+                  full_name: app.full_name || 'Clinical Staff Member',
+                  role_applied: app.role_applied || 'Clinical Staff',
+                  onboarding_url: portalUrl,
+                  email: emailClean,
+                  default_password: plainPassword
+                }
+              });
+            } catch (hireMailErr) {
+              console.warn('[Hired Dispatch Email Warning]:', hireMailErr.message);
+            }
           }
         }
       } catch (provErr) {
@@ -1067,9 +1090,9 @@ router.post('/roster', requirePermission('roster:manage'), async (req, res, next
     );
 
     // Auto-provision user account in `users` table so hired staff can immediately log into the Staff Portal
+    const plainPassword = initial_password || 'DivineFingers2026!';
     try {
       if (!existingUser || existingUser.length === 0) {
-        const plainPassword = initial_password || 'DivineFingers2026!';
         const salt = await bcrypt.genSalt(10);
         const passwordHash = await bcrypt.hash(plainPassword, salt);
         await pool.query(

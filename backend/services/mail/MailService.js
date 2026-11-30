@@ -175,7 +175,7 @@ class MailService {
 
     // 5. Trigger Immediate Dispatch (synchronously in serverless/critical auth context to prevent freeze)
     const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
-    const isCritical = ['auth_password_reset', 'staff_welcome', 'password_reset'].includes(templateKey);
+    const isCritical = ['auth_password_reset', 'staff_welcome', 'staff_application_hired', 'password_reset'].includes(templateKey);
 
     if (isServerless || isCritical) {
       try {

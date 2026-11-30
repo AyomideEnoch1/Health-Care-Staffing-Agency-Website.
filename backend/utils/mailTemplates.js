@@ -195,19 +195,20 @@ const templates = {
     const credentialsBox = defaultPassword ? `
       <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 20px; margin: 20px 0; text-align: left;">
         <h4 style="margin: 0 0 8px; color: #0f172a; font-size: 14px;">Your Staff Portal Sign-In Details:</h4>
+        <p style="margin: 4px 0; color: #334155; font-size: 14px;"><strong>Staff Portal:</strong> <a href="${activationUrl}" style="color: #00a896; text-decoration: underline;">${activationUrl}</a></p>
         ${email ? `<p style="margin: 4px 0; color: #334155; font-size: 14px;"><strong>Username / Email:</strong> ${email}</p>` : ''}
-        <p style="margin: 4px 0; color: #334155; font-size: 14px;"><strong>Default Password:</strong> <code style="background: #e2e8f0; color: #0f172a; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 15px;">${defaultPassword}</code></p>
+        <p style="margin: 4px 0; color: #334155; font-size: 14px;"><strong>Default Password:</strong> <code style="background: #e2e8f0; color: #0f172a; padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 15px;">${defaultPassword}</code></p>
         <p style="margin: 8px 0 0; color: #64748b; font-size: 12px;"><em>Please change your password after logging in for account security.</em></p>
       </div>` : `
       <p>In accordance with healthcare security standards, account credentials and passwords are never transmitted via plain email. Please click below to activate your account and establish your secure credentials:</p>`;
 
     return {
-      subject: `Account Approved: Welcome to Divine Fingers Healthcare (${code})`,
+      subject: `🎉 Congratulations! Welcome to Divine Fingers Healthcare (${code})`,
       html: wrapTemplate(
         'Staff Roster Approval',
-        `<h3 style="color: #0f172a; margin-top: 0;">Welcome to the Clinical Staffing Roster</h3>
+        `<h3 style="color: #0f172a; margin-top: 0;">🎉 Congratulations on Joining the Clinical Team!</h3>
          <p>Dear <strong>${name}</strong>,</p>
-         <p>Your clinician profile has been approved and enrolled onto our active Ontario healthcare roster with Staff Code <strong>${code}</strong>.</p>
+         <p>Congratulations! Your clinician profile has been approved and enrolled onto our active Ontario healthcare roster with Staff Code <strong>${code}</strong>.</p>
          ${credentialsBox}
          <div style="text-align: center; margin: 24px 0;">
            <a href="${activationUrl}" style="background: #00a896; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-block;">Activate Staff Portal Account</a>

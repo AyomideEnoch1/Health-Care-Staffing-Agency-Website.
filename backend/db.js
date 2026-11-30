@@ -242,6 +242,27 @@ try {
             SET body_html = ?, subject = '🎉 Congratulations! You have been accepted to Divine Fingers Healthcare', updated_at = NOW() 
             WHERE template_key = 'staff_application_hired'
           `, [hiredHtml]);
+
+          const welcomeHtml = `<h2 style="color: #0A192F; margin-top: 0;">🎉 Congratulations on Joining the Clinical Team!</h2>
+<p>Dear {{full_name}},</p>
+<p>Congratulations! Your clinician profile has been approved and enrolled onto our active Ontario healthcare roster with Staff Code <strong>{{staff_code}}</strong>.</p>
+<div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 18px 20px; margin: 20px 0; text-align: left;">
+  <h4 style="margin: 0 0 10px 0; color: #1E293B; font-size: 15px; font-weight: 700;">Your Staff Portal Sign-In Details:</h4>
+  <p style="margin: 5px 0; color: #475569; font-size: 14px;"><strong>Staff Portal:</strong> <a href="{{activation_url}}" style="color: #0284C7; text-decoration: underline;">{{activation_url}}</a></p>
+  <p style="margin: 5px 0; color: #475569; font-size: 14px;"><strong>Username / Email:</strong> {{email}}</p>
+  <p style="margin: 5px 0; color: #475569; font-size: 14px;"><strong>Default Password:</strong> <code style="background: #E2E8F0; color: #0F172A; padding: 3px 8px; border-radius: 4px; font-size: 15px; font-weight: 700;">{{default_password}}</code></p>
+  <p style="margin: 10px 0 0 0; color: #64748B; font-size: 12px;"><em>Please change your password after logging in for account security.</em></p>
+</div>
+<div style="text-align: center; margin: 24px 0;">
+  <a href="{{activation_url}}" style="background: #3CAF8A; color: #FFFFFF; padding: 12px 28px; border-radius: 6px; text-decoration: none; font-weight: 700; display: inline-block;">Activate Staff Portal Account</a>
+</div>
+<p style="font-size: 13px; color: #64748B; margin-top: 20px;">Once signed in, access your <strong>Credentials Vault</strong> to maintain your N95, CPR/BLS, and police background clearance records.</p>`.trim();
+
+          await conn.query(`
+            INSERT INTO email_templates (id, template_key, name, category, subject, body_html, required_vars, sample_vars)
+            VALUES (UUID(), 'staff_welcome', 'Staff Roster Welcome & Credentials', 'staff', '🎉 Congratulations! Welcome to Divine Fingers Healthcare ({{staff_code}})', ?, '["full_name","staff_code"]', '{"full_name":"David","staff_code":"DFH-1001","default_password":"DivineFingers2026!"}')
+            ON DUPLICATE KEY UPDATE body_html = VALUES(body_html), subject = VALUES(subject), updated_at = NOW()
+          `, [welcomeHtml]);
         } catch (tplErr) {
           console.warn('⚠️ [Hired Email Template Sync Notice]:', tplErr.message);
         }
