@@ -4133,15 +4133,7 @@
           name: staffName
         })
       });
-      if (res.dev_reset_url || res.reset_url) {
-        const link = res.dev_reset_url || res.reset_url;
-        showToast(`Password reset link generated for ${staffName}!`, 'success');
-        if (window.confirm(`Password reset link created for ${staffName}!\n\nWould you like to open the reset page now?\n\n${link}`)) {
-          window.open(link, '_blank');
-        }
-      } else {
-        showToast(res.message || `Password reset link dispatched to ${staffName}!`, 'success');
-      }
+      showToast(res.message || `Password reset link sent directly to ${staffName}'s email.`, 'success');
       await fetchAndRenderAudit();
     } catch (err) {
       showToast(`Failed to dispatch reset link: ${err.message}`, 'warning');
@@ -5837,15 +5829,7 @@
         method: 'POST'
       });
       window.closeClientResetModal();
-      if (res.dev_reset_url || res.reset_url) {
-        const link = res.dev_reset_url || res.reset_url;
-        showToast('Password reset link generated for client!', 'success');
-        if (window.confirm(`Password reset link created for client!\n\nWould you like to open the reset page now?\n\n${link}`)) {
-          window.open(link, '_blank');
-        }
-      } else {
-        showToast(res.message || 'Secure password reset link dispatched to client.', 'success');
-      }
+      showToast(res.message || 'Secure password reset link sent directly to client email.', 'success');
       await fetchAndRenderAudit();
     } catch (err) {
       showToast(`Failed to dispatch reset link: ${err.message}`, 'danger');

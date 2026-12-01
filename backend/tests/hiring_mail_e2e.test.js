@@ -229,6 +229,84 @@ describe('Dashboard Hiring -> Immediate Congratulatory Email E2E Proof', () => {
     assert.ok(rendered.html.includes('DivineFingers2026!'));
   });
 
+  test('4. Staff reset password sends reset link to staff email ONLY and never exposes reset_url to admin response', async () => {
+    const staffEmail = `reset.nurse.${Date.now()}@example.com`;
+    const staffId = `stf-reset-${Date.now()}`;
+    pool.inMemoryStore.staff_roster.push({
+      id: staffId,
+      staff_code: 'DFH-9901',
+      name: 'Maya Lin',
+      role: 'RN',
+      email: staffEmail,
+      phone: '+1 416 555 0144',
+      status: 'available',
+      credential_status: 'verified'
+    });
+
+    const beforeCount = capturedEmails.length;
+    const res = await invokeApp({
+      method: 'POST',
+      url: `/api/admin/staff/${staffId}/reset-password`,
+      body: {},
+      token: adminToken
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.success, true);
+    assert.equal(res.body.email_sent, true);
+
+    // Admin response MUST NOT expose reset_url, dev_reset_url, or token
+    assert.equal(res.body.reset_url, undefined, 'reset_url must NOT be returned to admin');
+    assert.equal(res.body.dev_reset_url, undefined, 'dev_reset_url must NOT be returned to admin');
+    const serialized = JSON.stringify(res.body);
+    assert.equal(serialized.includes('action=reset'), false, 'Reset link must not appear in admin response');
+    assert.equal(serialized.includes('token='), false, 'Reset token must not appear in admin response');
+
+    // Exactly 1 email delivered directly to staff email containing the reset link
+    const sent = capturedEmails.slice(beforeCount);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, staffEmail);
+    assert.ok(sent[0].html.includes('/login.html?action=reset&token='), 'Staff email must contain reset link');
+
+    // User token hash must be stored in users table
+    const userRow = pool.inMemoryStore.users.find(u => u.email === staffEmail);
+    assert.ok(userRow && userRow.password_reset_token_hash, 'Reset token hash must be persisted for staff user');
+  });
+
+  test('5. Client reset password sends reset link to client email ONLY and never exposes reset_url to admin response', async () => {
+    const clientEmail = `reset.client.${Date.now()}@example.com`;
+    const clientId = `usr-reset-${Date.now()}`;
+    pool.inMemoryStore.users.push({
+      id: clientId,
+      email: clientEmail,
+      password_hash: '$2b$10$dummy',
+      full_name: 'Facility Director',
+      role: 'client',
+      is_active: 1,
+      email_verified: 1
+    });
+
+    const beforeCount = capturedEmails.length;
+    const res = await invokeApp({
+      method: 'POST',
+      url: `/api/admin/registered-clients/${clientId}/reset-password`,
+      body: {},
+      token: adminToken
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.success, true);
+    assert.equal(res.body.email_sent, true);
+    assert.equal(res.body.reset_url, undefined);
+    assert.equal(res.body.dev_reset_url, undefined);
+    assert.equal(JSON.stringify(res.body).includes('token='), false);
+
+    const sent = capturedEmails.slice(beforeCount);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, clientEmail);
+    assert.ok(sent[0].html.includes('/login.html?action=reset&token='));
+  });
+
   after(async () => {
     try { await pool.end(); } catch (_) {}
   });

@@ -1438,7 +1438,25 @@ function handleInMemoryQuery(sql, params = []) {
 
         return [[...facList, ...standaloneClients]];
       }
-      if (normalized.includes('where (id = ? or email = ?)') || normalized.includes('where id = ? or email = ?') || normalized.includes('where lower(email) = ? or id = ?') || normalized.includes('where email = ? or id = ?') || normalized.includes('where id = ? or lower(email) = lower(?)') || normalized.includes('where id = ? or lower(email) = ?')) {
+      if (normalized.includes('where password_reset_token_hash = ?')) {
+        const tokenHash = params[0];
+        const now = Date.now();
+        const found = inMemoryStore.users.filter(u =>
+          u.password_reset_token_hash === tokenHash &&
+          (!u.password_reset_expires || new Date(u.password_reset_expires).getTime() > now)
+        );
+        return [found];
+      }
+      if (normalized.includes('where id = ? or facility_id = ?')) {
+        const p0 = String(params[0] || '');
+        const p1 = String(params[1] || p0);
+        const found = inMemoryStore.users.filter(u =>
+          (u.id === p0 || (u.facility_id && u.facility_id === p1)) &&
+          !_adminEmailSet.has((u.email || '').toLowerCase())
+        );
+        return [found];
+      }
+      if (normalized.includes('where (id = ? or email = ?)') || normalized.includes('where id = ? or email = ?') || normalized.includes('where lower(email) = ? or id = ?') || normalized.includes('where lower(trim(email)) = ? or id = ?') || normalized.includes('where email = ? or id = ?') || normalized.includes('where id = ? or lower(email) = lower(?)') || normalized.includes('where id = ? or lower(email) = ?')) {
         const p0 = String(params[0] || '').toLowerCase().trim();
         const p1 = String(params[1] || p0).toLowerCase().trim();
         const found = inMemoryStore.users.filter(u => 
@@ -1567,6 +1585,19 @@ function handleInMemoryQuery(sql, params = []) {
           user.last_login = new Date().toISOString();
         }
         return [{ affectedRows: 1, changedRows: 1 }];
+      }
+      if (normalized.includes('password_reset_token_hash = ?')) {
+        const tokenHash = params[0];
+        const whereParams = params.slice(1).map(p => String(p || '').toLowerCase().trim());
+        inMemoryStore.users.forEach(u => {
+          if (whereParams.includes(u.id) || whereParams.includes((u.email || '').toLowerCase().trim())) {
+            u.password_reset_token_hash = tokenHash;
+            u.password_reset_expires = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+            u.token_version = (Number(u.token_version) || 0) + 1;
+            if (normalized.includes('is_active = 1')) u.is_active = 1;
+          }
+        });
+        return [{ affectedRows: 1 }];
       }
       if (normalized.includes('password_hash = ?')) {
         const newHash = params[0];

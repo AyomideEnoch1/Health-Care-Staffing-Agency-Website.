@@ -1182,7 +1182,7 @@ router.post('/roster', requirePermission('roster:manage'), async (req, res, next
   } catch (err) { next(err); }
 });
 
-// POST /api/admin/staff/:id/reset-password — Admin dispatches secure password reset link to staff
+// POST /api/admin/staff/:id/reset-password — Admin dispatches secure password reset link to staff email ONLY (never exposed to admin)
 router.post('/staff/:id/reset-password', requirePermission('roster:manage'), async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -1193,8 +1193,25 @@ router.post('/staff/:id/reset-password', requirePermission('roster:manage'), asy
       return res.status(404).json({ success: false, error: 'Staff member not found on roster.' });
     }
 
-    if (!staff.email || !staff.email.includes('@')) {
+    const staffEmailClean = (staff.email || '').toLowerCase().trim();
+    if (!staffEmailClean || !staffEmailClean.includes('@')) {
       return res.status(400).json({ success: false, error: 'Staff member does not have a valid email address on file.' });
+    }
+
+    // Ensure corresponding portal user row exists so the reset token can be validated upon click
+    let [userRows] = await pool.query(
+      'SELECT id FROM users WHERE LOWER(TRIM(email)) = ? OR id = ? LIMIT 1',
+      [staffEmailClean, staff.id]
+    );
+    let targetUserId = userRows && userRows[0] ? userRows[0].id : staff.id;
+    if (!userRows || userRows.length === 0) {
+      const salt = await bcrypt.genSalt(10);
+      const placeholderHash = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), salt);
+      await pool.query(
+        `INSERT INTO users (id, email, password_hash, full_name, role, phone, is_active, email_verified)
+         VALUES (?, ?, ?, ?, 'healthcare_worker', ?, 1, 1)`,
+        [targetUserId, staffEmailClean, placeholderHash, staff.name || 'Clinician', staff.phone || null]
+      ).catch(() => {});
     }
 
     // Invalidate existing sessions and generate single-use 30-min token
@@ -1205,41 +1222,72 @@ router.post('/staff/:id/reset-password', requirePermission('roster:manage'), asy
         password_reset_expires = DATE_ADD(NOW(), INTERVAL 30 MINUTE),
         token_version = token_version + 1,
         updated_at = NOW()
-       WHERE email = ? OR id = ?`,
-      [resetHash, staff.email, staff.id]
+       WHERE LOWER(TRIM(email)) = ? OR id = ?`,
+      [resetHash, staffEmailClean, targetUserId]
     );
 
     const reqOrigin = req.get('host') ? `${req.protocol || 'http'}://${req.get('host')}` : 'http://localhost:3000';
     const appBaseUrl = (process.env.PUBLIC_BASE_URL || process.env.APP_BASE_URL || process.env.APP_URL || reqOrigin).replace(/\/$/, '');
-    const resetUrl = `${appBaseUrl}/login.html?action=reset&token=${resetToken}&email=${encodeURIComponent(staff.email)}`;
+    const resetUrl = `${appBaseUrl}/login.html?action=reset&token=${resetToken}&email=${encodeURIComponent(staffEmailClean)}`;
 
-    // Dispatch secure reset link via enterprise MailService
+    // Dispatch reset link directly to staff member's email via transactional outbox (fallback to MailService if needed)
+    let resetMailDispatched = false;
+    let resetMailError = null;
     try {
-      await mailService.send('auth_password_reset', {
-        to: staff.email,
-        recipientType: 'staff',
-        userId: staff.id,
-        data: {
-          first_name: staff.name ? staff.name.split(' ')[0] : 'Clinician',
+      const mailRes = await enqueueMail({
+        type: 'password_reset',
+        to: staffEmailClean,
+        userId: targetUserId,
+        vars: {
+          full_name: staff.name || 'Clinician',
           reset_url: resetUrl
         }
       });
+      resetMailDispatched = Boolean(mailRes && mailRes.dispatched);
+      resetMailError = mailRes && mailRes.error ? mailRes.error : null;
     } catch (mailErr) {
-      console.warn('[StaffPasswordReset Mailer Error]:', mailErr.message);
+      resetMailError = mailErr.message;
+      console.warn('[StaffPasswordReset Outbox Error]:', mailErr.message);
+    }
+
+    if (!resetMailDispatched) {
+      try {
+        await mailService.send('auth_password_reset', {
+          to: staffEmailClean,
+          recipientType: 'staff',
+          userId: targetUserId,
+          data: {
+            first_name: staff.name ? staff.name.split(' ')[0] : 'Clinician',
+            reset_url: resetUrl
+          }
+        });
+        resetMailDispatched = true;
+        resetMailError = null;
+      } catch (fallbackErr) {
+        resetMailError = resetMailError || fallbackErr.message;
+        console.warn('[StaffPasswordReset MailService Error]:', fallbackErr.message);
+      }
     }
 
     // Audit log
     await pool.query(
       `INSERT INTO audit_logs (id, admin_id, actor_name, action, target_entity, target_id, details, severity, ip_address)
        VALUES (?, ?, ?, 'STAFF_PASSWORD_RESET_DISPATCHED', 'staff_roster', ?, ?, 'info', ?)`,
-      [crypto.randomUUID(), req.admin.id, req.admin.full_name, staff.id, `Dispatched secure password reset link for ${staff.name} (${staff.email})`, req.ip]
+      [crypto.randomUUID(), req.admin.id, req.admin.full_name, staff.id, `Dispatched secure password reset link to ${staff.name} (${staffEmailClean})`, req.ip]
     ).catch(() => {});
+
+    if (!resetMailDispatched) {
+      return res.status(502).json({
+        success: false,
+        email_sent: false,
+        error: `Unable to deliver password reset email to ${staffEmailClean}: ${resetMailError || 'Mail transport unavailable'}`
+      });
+    }
 
     res.json({
       success: true,
-      message: `A secure, single-use password reset link has been dispatched directly to ${staff.name} (${staff.email}).`,
-      reset_url: resetUrl,
-      dev_reset_url: (process.env.NODE_ENV !== 'production') ? resetUrl : undefined
+      email_sent: true,
+      message: `A secure, single-use password reset link has been sent to ${staff.name}'s email (${staffEmailClean}).`
     });
   } catch (err) { next(err); }
 });
@@ -2659,38 +2707,46 @@ router.post('/registered-clients/:id/reset-password', async (req, res, next) => 
     const reqProto = req.get('x-forwarded-proto') || req.protocol || 'https';
     const autoOrigin = `${reqProto}://${reqHost}`;
     const appBaseUrl = (process.env.PUBLIC_BASE_URL || process.env.APP_BASE_URL || process.env.APP_URL || autoOrigin).replace(/\/$/, '');
-    const resetUrl = `${appBaseUrl}/login.html?action=reset&token=${resetToken}&email=${encodeURIComponent(user.email)}`;
+    const userEmailClean = user.email.toLowerCase().trim();
+    const resetUrl = `${appBaseUrl}/login.html?action=reset&token=${resetToken}&email=${encodeURIComponent(userEmailClean)}`;
 
-    // Dispatch directly with sendRawMail
+    // Dispatch reset link directly to client's email via transactional outbox (never returned to admin UI)
+    let clientResetDispatched = false;
+    let clientResetError = null;
     try {
-      const { sendRawMail, buildPasswordResetEmail } = require('../utils/mailer');
-      const emailContent = buildPasswordResetEmail(
-        user.full_name || 'Client Administrator',
-        resetUrl
-      );
-      await sendRawMail({
-        to: user.email,
-        subject: emailContent.subject || 'Reset Your Divine Fingers Healthcare Client Portal Password',
-        html: emailContent.html,
-        text: emailContent.text
-      });
-    } catch (rawErr) {
-      console.warn('[ClientPasswordReset direct sendRawMail warning]:', rawErr.message);
-    }
-
-    // Dispatch secure reset link via enterprise MailService
-    try {
-      await mailService.send('auth_password_reset', {
-        to: user.email,
-        recipientType: 'client',
+      const mailRes = await enqueueMail({
+        type: 'password_reset',
+        to: userEmailClean,
         userId: user.id,
-        data: {
-          first_name: user.full_name ? user.full_name.split(' ')[0] : 'Client',
+        vars: {
+          full_name: user.full_name || 'Client Administrator',
           reset_url: resetUrl
         }
       });
-    } catch (mailErr) {
-      console.warn('[ClientPasswordReset Mailer Error]:', mailErr.message);
+      clientResetDispatched = Boolean(mailRes && mailRes.dispatched);
+      clientResetError = mailRes && mailRes.error ? mailRes.error : null;
+    } catch (rawErr) {
+      clientResetError = rawErr.message;
+      console.warn('[ClientPasswordReset Outbox warning]:', rawErr.message);
+    }
+
+    if (!clientResetDispatched) {
+      try {
+        await mailService.send('auth_password_reset', {
+          to: userEmailClean,
+          recipientType: 'client',
+          userId: user.id,
+          data: {
+            first_name: user.full_name ? user.full_name.split(' ')[0] : 'Client',
+            reset_url: resetUrl
+          }
+        });
+        clientResetDispatched = true;
+        clientResetError = null;
+      } catch (mailErr) {
+        clientResetError = clientResetError || mailErr.message;
+        console.warn('[ClientPasswordReset Mailer Error]:', mailErr.message);
+      }
     }
 
     // Record audit log
@@ -2703,16 +2759,23 @@ router.post('/registered-clients/:id/reset-password', async (req, res, next) => 
           req.admin?.id || null,
           req.admin?.name || 'Administrator',
           user.id,
-          `Dispatched client password reset link to ${user.email} (${user.full_name})`
+          `Dispatched client password reset link to ${userEmailClean} (${user.full_name})`
         ]
       );
     } catch (_) {}
 
+    if (!clientResetDispatched) {
+      return res.status(502).json({
+        success: false,
+        email_sent: false,
+        error: `Unable to deliver password reset email to ${userEmailClean}: ${clientResetError || 'Mail transport unavailable'}`
+      });
+    }
+
     res.json({
       success: true,
-      message: `A secure, single-use password reset link has been dispatched directly to ${user.full_name} (${user.email}).`,
-      reset_url: resetUrl,
-      dev_reset_url: resetUrl
+      email_sent: true,
+      message: `A secure, single-use password reset link has been sent to ${user.full_name}'s email (${userEmailClean}).`
     });
   } catch (err) {
     next(err);
