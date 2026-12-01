@@ -4886,7 +4886,7 @@
     try {
       const applicant = LiveStore.applicants.find(a => String(a.id) === String(appId));
 
-      await apiRequest(`/admin/applications/${appId}/stage`, {
+      const stageRes = await apiRequest(`/admin/applications/${appId}/stage`, {
         method: 'PATCH',
         body: JSON.stringify({ stage })
       });
@@ -4897,7 +4897,13 @@
       await fetchAndRenderAudit();
 
       if (stage === 'hired' && applicant) {
-        showToast(`🎉 ${applicant.full_name} marked HIRED! Pre-filling roster onboarding form...`, 'success');
+        if (stageRes && stageRes.email_sent) {
+          showToast(`🎉 ${applicant.full_name} marked HIRED! Congratulatory email & default password sent to ${stageRes.email_recipient || applicant.email}.`, 'success');
+        } else if (stageRes && stageRes.email_sent === false) {
+          showToast(`⚠️ ${applicant.full_name} marked HIRED, but email dispatch failed: ${stageRes.email_error || 'Check SMTP/Resend settings'}.`, 'warning');
+        } else {
+          showToast(`🎉 ${applicant.full_name} marked HIRED! Pre-filling roster onboarding form...`, 'success');
+        }
         setTimeout(() => {
           openAddStaffModal(applicant);
         }, 400);

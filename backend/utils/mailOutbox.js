@@ -87,18 +87,26 @@ async function enqueueMail({ type, to, userId = null, vars = {}, sendAfter = nul
   }).catch(() => {});
 
   // Immediate Outbox Dispatch — prevents orphaned queue entries in serverless and local dev
+  let dispatchResult = null;
   if (!suppressed && (!sendAfter || new Date(sendAfter) <= new Date())) {
     const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
     const isCritical = ['password_reset', 'staff_welcome', 'staff_application_hired', 'auth_password_reset', 'applicant_confirmation', 'application_alert', 'resend_resume_request'].includes(type);
 
     if (isServerless || isCritical) {
-      await dispatchOutboxEntry(outboxId, type, addr, vars);
+      dispatchResult = await dispatchOutboxEntry(outboxId, type, addr, vars);
     } else {
       dispatchOutboxEntry(outboxId, type, addr, vars).catch(() => {});
     }
   }
 
-  return { success: true, outboxId, status: initialStatus };
+  return {
+    success: true,
+    outboxId,
+    status: dispatchResult && dispatchResult.success ? 'sent' : initialStatus,
+    dispatched: Boolean(dispatchResult && dispatchResult.success),
+    messageId: dispatchResult ? dispatchResult.messageId || null : null,
+    error: dispatchResult && !dispatchResult.success ? dispatchResult.error : null
+  };
 }
 
 /**

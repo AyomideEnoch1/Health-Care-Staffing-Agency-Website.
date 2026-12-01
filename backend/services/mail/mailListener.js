@@ -191,6 +191,9 @@ function initMailListener() {
             }
           });
         } else if (evt.stage === 'hired') {
+          if (evt.mailDispatched) {
+            return; // Already dispatched directly via transactional outbox in admin route
+          }
           const defaultPassword = evt.default_password || 'DivineFingers2026!';
           const portalUrl = `${BASE_APP_URL}/portal.html`;
           await mailService.send('staff_application_hired', {
@@ -206,6 +209,10 @@ function initMailListener() {
               default_password: defaultPassword
             }
           }).catch(async (mailErr) => {
+            if (evt.mailAttempted) {
+              console.warn('[MailListener] Fallback mailService.send also failed after direct enqueueMail attempt:', mailErr.message);
+              return;
+            }
             console.warn('[MailListener] mailService.send for staff_application_hired failed, dispatching fallback via enqueueMail:', mailErr.message);
             try {
               const { enqueueMail } = require('../../utils/mailOutbox');

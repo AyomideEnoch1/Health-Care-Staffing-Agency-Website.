@@ -515,6 +515,11 @@ router.patch('/applications/:id/stage', requirePermission('applications:manage')
     await pool.query('UPDATE job_applications SET stage = ? WHERE id = ?', [stage, id]);
 
     // If marked as hired, auto-provision user account and staff roster record if not exists
+    let hiredMailDispatched = false;
+    let hiredMailAttempted = false;
+    let hiredMailError = null;
+    let hiredRecipientEmail = null;
+
     if (stage === 'hired') {
       try {
         const [appRows] = await pool.query('SELECT full_name, email, phone, role_applied FROM job_applications WHERE id = ?', [id]);
@@ -522,6 +527,7 @@ router.patch('/applications/:id/stage', requirePermission('applications:manage')
           const app = appRows[0];
           const emailClean = (app.email || '').toLowerCase().trim();
           if (emailClean) {
+            hiredRecipientEmail = emailClean;
             const plainPassword = req.body.initial_password || 'DivineFingers2026!';
             const salt = await bcrypt.genSalt(10);
             const passwordHash = await bcrypt.hash(plainPassword, salt);
@@ -571,7 +577,8 @@ router.patch('/applications/:id/stage', requirePermission('applications:manage')
               const portalUrl = `${appBaseUrl}/portal.html`;
               const firstName = app.full_name ? app.full_name.split(' ')[0] : 'Clinician';
 
-              await enqueueMail({
+              hiredMailAttempted = true;
+              const mailRes = await enqueueMail({
                 type: 'staff_application_hired',
                 to: emailClean,
                 vars: {
@@ -583,7 +590,10 @@ router.patch('/applications/:id/stage', requirePermission('applications:manage')
                   default_password: plainPassword
                 }
               });
+              hiredMailDispatched = Boolean(mailRes && mailRes.dispatched);
+              hiredMailError = mailRes && mailRes.error ? mailRes.error : null;
             } catch (hireMailErr) {
+              hiredMailError = hireMailErr.message;
               console.warn('[Hired Dispatch Email Warning]:', hireMailErr.message);
             }
           }
@@ -601,10 +611,21 @@ router.patch('/applications/:id/stage', requirePermission('applications:manage')
        `Application ${id.slice(0,8)} moved to ${stage}`, 'info', req.ip]
     );
 
-    const defaultHiredPassword = (stage === 'hired') ? (req.body.initial_password || 'DivineFingers2026!') : undefined;
-    adminEvents.emit('status:changed', { entity: 'job_applications', id, stage, default_password: defaultHiredPassword });
+    adminEvents.emit('status:changed', {
+      entity: 'job_applications',
+      id,
+      stage,
+      mailAttempted: hiredMailAttempted,
+      mailDispatched: hiredMailDispatched
+    });
 
-    res.json({ success: true, message: `Application stage updated to ${stage}.` });
+    res.json({
+      success: true,
+      message: `Application stage updated to ${stage}.`,
+      email_sent: hiredMailDispatched,
+      email_recipient: hiredRecipientEmail,
+      email_error: hiredMailError
+    });
   } catch (err) { next(err); }
 });
 
@@ -1092,9 +1113,9 @@ router.post('/roster', requirePermission('roster:manage'), async (req, res, next
     // Auto-provision user account in `users` table so hired staff can immediately log into the Staff Portal
     const plainPassword = initial_password || 'DivineFingers2026!';
     try {
+      const salt = await bcrypt.genSalt(10);
+      const passwordHash = await bcrypt.hash(plainPassword, salt);
       if (!existingUser || existingUser.length === 0) {
-        const salt = await bcrypt.genSalt(10);
-        const passwordHash = await bcrypt.hash(plainPassword, salt);
         await pool.query(
           `INSERT INTO users (id, email, password_hash, full_name, role, phone, is_active, email_verified)
             VALUES (?, ?, ?, ?, 'healthcare_worker', ?, 1, 1)`,
@@ -1102,8 +1123,8 @@ router.post('/roster', requirePermission('roster:manage'), async (req, res, next
         );
       } else {
         await pool.query(
-          `UPDATE users SET is_active = 1, role = 'healthcare_worker' WHERE id = ?`,
-          [existingUser[0].id]
+          `UPDATE users SET is_active = 1, role = 'healthcare_worker', password_hash = ? WHERE id = ?`,
+          [passwordHash, existingUser[0].id]
         );
       }
     } catch (userErr) {
@@ -1111,6 +1132,8 @@ router.post('/roster', requirePermission('roster:manage'), async (req, res, next
     }
 
     // Secure account activation dispatch via transactional outbox
+    let welcomeMailDispatched = false;
+    let welcomeMailError = null;
     try {
       const { token: activationToken, hash: activationHash } = generateSecureToken(32);
       await pool.query(
@@ -1118,10 +1141,10 @@ router.post('/roster', requirePermission('roster:manage'), async (req, res, next
         [activationHash, emailClean]
       );
       const reqOrigin = req.get('host') ? `${req.protocol || 'http'}://${req.get('host')}` : 'http://localhost:3000';
-    const appBaseUrl = (process.env.PUBLIC_BASE_URL || process.env.APP_BASE_URL || process.env.APP_URL || reqOrigin).replace(/\/$/, '');
+      const appBaseUrl = (process.env.PUBLIC_BASE_URL || process.env.APP_BASE_URL || process.env.APP_URL || reqOrigin).replace(/\/$/, '');
       const activationUrl = `${appBaseUrl}/portal.html?action=activate&token=${activationToken}&email=${encodeURIComponent(emailClean)}`;
 
-      await enqueueMail({
+      const mailRes = await enqueueMail({
         type: 'staff_welcome',
         to: emailClean,
         vars: {
@@ -1132,7 +1155,10 @@ router.post('/roster', requirePermission('roster:manage'), async (req, res, next
           default_password: plainPassword
         }
       });
+      welcomeMailDispatched = Boolean(mailRes && mailRes.dispatched);
+      welcomeMailError = mailRes && mailRes.error ? mailRes.error : null;
     } catch (mailErr) {
+      welcomeMailError = mailErr.message;
       console.warn('[Staff Welcome Mailer Warning]:', mailErr.message);
     }
 
@@ -1149,6 +1175,8 @@ router.post('/roster', requirePermission('roster:manage'), async (req, res, next
     res.status(201).json({
       success: true,
       message: `Staff member ${name} added to roster and provisioned with portal access.`,
+      email_sent: welcomeMailDispatched,
+      email_error: welcomeMailError,
       data: { id, staff_code: staffCode, name, role, email: emailClean, status: effectiveStatus }
     });
   } catch (err) { next(err); }

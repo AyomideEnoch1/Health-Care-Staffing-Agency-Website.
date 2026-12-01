@@ -694,7 +694,7 @@ function handleInMemoryQuery(sql, params = []) {
   }
 
   // Health check query
-  if (normalized.startsWith('select 1')) {
+  if (normalized === 'select 1' || normalized === 'select 1;' || normalized.startsWith('select 1 as')) {
     return [[{ '1': 1 }]];
   }
 
@@ -812,7 +812,7 @@ function handleInMemoryQuery(sql, params = []) {
       if (normalized.includes('count(*)')) {
         return [[{ total: inMemoryStore.staff_roster.length, count: inMemoryStore.staff_roster.length }]];
       }
-      if (normalized.includes('where id = ?') || normalized.includes('where lower(email) = ?') || normalized.includes('where email = ?') || normalized.includes('staff_code = ?')) {
+      if (normalized.includes('where id = ?') || normalized.includes('where lower(email) = ?') || normalized.includes('where lower(trim(email)) = ?') || normalized.includes('where email = ?') || normalized.includes('staff_code = ?')) {
         const pList = params.map(p => String(p || '').toLowerCase().trim());
         let found = inMemoryStore.staff_roster.filter(s => 
           params.includes(s.id) ||
@@ -1142,7 +1142,20 @@ function handleInMemoryQuery(sql, params = []) {
 
   // 7. JOB_APPLICATIONS
   if (normalized.includes('job_applications')) {
-    if (normalized.startsWith('select')) return [inMemoryStore.job_applications];
+    if (normalized.startsWith('select')) {
+      if (normalized.includes('count(*)')) {
+        return [[{ total: inMemoryStore.job_applications.length, count: inMemoryStore.job_applications.length }]];
+      }
+      if (normalized.includes('where id = ?') && params.length > 0) {
+        const targetId = String(params[0] || '').trim();
+        return [inMemoryStore.job_applications.filter(a => a.id === targetId || a.application_code === targetId)];
+      }
+      if ((normalized.includes('where lower(email) = ?') || normalized.includes('where email = ?')) && params.length > 0) {
+        const targetEmail = String(params[0] || '').toLowerCase().trim();
+        return [inMemoryStore.job_applications.filter(a => (a.email || '').toLowerCase().trim() === targetEmail)];
+      }
+      return [inMemoryStore.job_applications];
+    }
     if (normalized.startsWith('insert')) {
       inMemoryStore.job_applications.push({
         id: params[0] || crypto.randomUUID(),
@@ -1163,10 +1176,97 @@ function handleInMemoryQuery(sql, params = []) {
       });
       return [{ affectedRows: 1, insertId: params[0] }];
     }
+    if (normalized.startsWith('update')) {
+      if (normalized.includes('set stage = ?') && params.length >= 2) {
+        const newStage = params[0];
+        const targetId = params[1];
+        const appItem = inMemoryStore.job_applications.find(a => a.id === targetId || a.application_code === targetId);
+        if (appItem) {
+          appItem.stage = newStage;
+          appItem.updated_at = new Date().toISOString();
+          return [{ affectedRows: 1, changedRows: 1 }];
+        }
+        return [{ affectedRows: 0, changedRows: 0 }];
+      }
+      return [{ affectedRows: 1 }];
+    }
     if (normalized.startsWith('delete')) {
       const targetId = params && params[0];
       inMemoryStore.job_applications = targetId ? inMemoryStore.job_applications.filter(a => a.id !== targetId) : [];
       return [{ affectedRows: 1 }];
+    }
+  }
+
+  // 7B. EMAIL_OUTBOX / EMAIL_SUPPRESSIONS / EMAIL_AUDIT_LOGS
+  if (normalized.includes('email_suppressions')) {
+    if (normalized.startsWith('select') && params.length > 0) {
+      return [inMemoryStore.email_suppressions.filter(s => s.email_hash === params[0])];
+    }
+    if (normalized.startsWith('insert') && params.length > 0) {
+      if (!inMemoryStore.email_suppressions.some(s => s.email_hash === params[0])) {
+        inMemoryStore.email_suppressions.push({ email_hash: params[0], reason: params[1], source: params[2], details: params[3] });
+      }
+      return [{ affectedRows: 1 }];
+    }
+  }
+
+  if (normalized.includes('email_outbox')) {
+    if (normalized.startsWith('insert')) {
+      const nextId = inMemoryStore.email_outbox.length + 1;
+      inMemoryStore.email_outbox.push({
+        id: nextId,
+        type: params[0],
+        recipient_user_id: params[1],
+        to_hash: params[2],
+        to_encrypted: params[3],
+        payload: params[4],
+        status: params[5] || 'pending',
+        attempts: 0,
+        provider_message_id: null,
+        error_code: null,
+        created_at: new Date().toISOString()
+      });
+      return [{ affectedRows: 1, insertId: nextId }];
+    }
+    if (normalized.startsWith('update')) {
+      const outboxId = params[params.length - 1];
+      const item = inMemoryStore.email_outbox.find(o => o.id === outboxId);
+      if (item) {
+        if (normalized.includes("status = 'sent'")) {
+          item.status = 'sent';
+          item.attempts += 1;
+          item.provider_message_id = params[0] || null;
+          item.sent_at = new Date().toISOString();
+          item.error_code = null;
+        } else if (normalized.includes("status = 'retry'")) {
+          item.status = 'retry';
+          item.attempts += 1;
+          item.error_code = params[0] || 'SMTP_ERR';
+        }
+      }
+      return [{ affectedRows: item ? 1 : 0 }];
+    }
+    if (normalized.startsWith('select')) {
+      return [inMemoryStore.email_outbox];
+    }
+  }
+
+  if (normalized.includes('email_audit_logs')) {
+    if (normalized.startsWith('insert')) {
+      inMemoryStore.email_audit_logs.push({
+        id: params[0],
+        outbox_id: params[1],
+        type: params[2],
+        recipient_hash: params[3],
+        provider_message_id: params[4],
+        status: params[5],
+        error_code: params[6],
+        created_at: new Date().toISOString()
+      });
+      return [{ affectedRows: 1 }];
+    }
+    if (normalized.startsWith('select')) {
+      return [inMemoryStore.email_audit_logs];
     }
   }
 
@@ -1347,7 +1447,7 @@ function handleInMemoryQuery(sql, params = []) {
         );
         return [found];
       }
-      if (normalized.includes('where email = ?') || normalized.includes('where lower(email) = ?')) {
+      if (normalized.includes('where email = ?') || normalized.includes('where lower(email) = ?') || normalized.includes('where lower(trim(email)) = ?')) {
         const emailParam = (params[0] || '').toLowerCase().trim();
         // Guard: never return a user row for an admin email address
         if (_adminEmailSet.has(emailParam)) return [[]];
