@@ -7136,8 +7136,23 @@
     }
   });
 
+  function initMobileTableSwipeHints() {
+    document.querySelectorAll('.table-responsive-container').forEach(container => {
+      const prev = container.previousElementSibling;
+      if (prev && (prev.classList.contains('mobile-table-swipe-hint') || prev.classList.contains('table-responsive-container'))) {
+        return;
+      }
+      const hint = document.createElement('div');
+      hint.className = 'mobile-table-swipe-hint';
+      hint.innerHTML = '<i data-lucide="arrow-left-right" style="width:14px;height:14px;flex-shrink:0;"></i><span>Swipe table horizontally to review all columns &amp; actions</span>';
+      container.parentNode.insertBefore(hint, container);
+    });
+    if (window.lucide) lucide.createIcons();
+  }
+
   initTheme();
   initLiveTopbarClock();
+  initMobileTableSwipeHints();
   checkAuth();
 
 })();

@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
 
   <!-- Core Dashboard Design System -->
-  <link rel="stylesheet" href="admin.css?v=6.2.2">
+  <link rel="stylesheet" href="admin.css?v=7.1.0">
 
   <!-- Chart.js CDN for Gradient Visualizations -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -200,6 +200,13 @@
           <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Open Mobile Menu">
             <i data-lucide="menu" style="width: 20px; height: 20px;"></i>
           </button>
+          <a href="#overview" class="mobile-topbar-brand" onclick="window.switchAdminTab('overview-tab', 'Dashboard Overview'); return false;">
+            <img src="assets/images/logo.png" alt="Divine Fingers Logo" class="mobile-topbar-logo">
+            <div class="mobile-topbar-text">
+              <span class="mobile-topbar-title">Admin <span>Ops</span></span>
+              <span class="mobile-topbar-sub">Divine Fingers</span>
+            </div>
+          </a>
 
           <!-- Global Instant Search -->
           <div class="global-search-box">
@@ -2326,7 +2333,7 @@
   </div>
 
 <!-- Core Dashboard Application Script -->
-  <script src="admin.js?v=6.2.2"></script>
+  <script src="admin.js?v=7.1.0"></script>
 
 </body>
 </html>
